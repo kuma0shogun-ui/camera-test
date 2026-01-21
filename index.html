@@ -4,11 +4,27 @@
 <div id="result"></div>
 
 <script>
-// カメラ起動
-navigator.mediaDevices.getUserMedia({ video: true })
-  .then(stream => {
-    document.getElementById("camera").srcObject = stream;
-  });
+async function startCamera() {
+  const video = document.getElementById("camera");
+
+  try {
+    // まず背面カメラを強制
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { exact: "environment" } }
+    });
+    video.srcObject = stream;
+  } catch (e) {
+    console.warn("背面カメラ強制が失敗 → 通常の背面カメラ指定に切り替え");
+
+    // 失敗したら「environment」を希望として指定
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "environment" }
+    });
+    video.srcObject = stream;
+  }
+}
+
+startCamera();
 
 // メイン処理
 function analyze() {
@@ -113,4 +129,5 @@ function decideKeyword(shape, tail, color) {
 
   return null;
 }
+
 </script>
