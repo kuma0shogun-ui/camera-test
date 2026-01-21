@@ -1,0 +1,116 @@
+<video id="camera" autoplay playsinline></video>
+<canvas id="canvas" width="640" height="480"></canvas>
+<button onclick="analyze()">判定する</button>
+<div id="result"></div>
+
+<script>
+// カメラ起動
+navigator.mediaDevices.getUserMedia({ video: true })
+  .then(stream => {
+    document.getElementById("camera").srcObject = stream;
+  });
+
+// メイン処理
+function analyze() {
+  const video = document.getElementById("camera");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+
+  // 映像をCanvasに描画
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  // 画像データ取得
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+  // それぞれの判定
+  const shape = detectShape(imageData);        // "cat" / "collar" / null
+  const tail = detectTail(imageData);          // "round" / "long" / null
+  const color = detectColorPattern(imageData); // "white" / "calico" / null
+
+  const keyword = decideKeyword(shape, tail, color);
+
+  document.getElementById("result").textContent =
+    keyword || "判定できませんでした";
+}
+
+// -------------------------------
+// 形の判定（簡易版）
+// -------------------------------
+function detectShape(imageData) {
+  // 本来は輪郭抽出や学習モデルを使う部分
+  // ここでは「黒い輪郭の密度」で仮判定
+  const data = imageData.data;
+  let dark = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const brightness = (data[i] + data[i+1] + data[i+2]) / 3;
+    if (brightness < 40) dark++;
+  }
+
+  const ratio = dark / (imageData.width * imageData.height);
+
+  if (ratio > 0.25) return "cat";      // 猫のシルエットっぽい
+  if (ratio > 0.10) return "collar";   // 首輪＋鈴っぽい
+  return null;
+}
+
+// -------------------------------
+// しっぽの判定（丸い／長い）
+// -------------------------------
+function detectTail(imageData) {
+  // 実際は輪郭解析が必要
+  // ここでは「縦方向の黒い線の長さ」で仮判定
+  const data = imageData.data;
+  let verticalDark = 0;
+
+  for (let y = 0; y < imageData.height; y++) {
+    const i = (y * imageData.width + Math.floor(imageData.width * 0.9)) * 4;
+    const brightness = (data[i] + data[i+1] + data[i+2]) / 3;
+    if (brightness < 50) verticalDark++;
+  }
+
+  if (verticalDark > imageData.height * 0.4) return "long";
+  if (verticalDark > imageData.height * 0.15) return "round";
+
+  return null;
+}
+
+// -------------------------------
+// 色・柄の判定（白／三毛）
+// -------------------------------
+function detectColorPattern(imageData) {
+  const data = imageData.data;
+  let white = 0, orange = 0, black = 0;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i+1], b = data[i+2];
+
+    if (r > 200 && g > 200 && b > 200) white++;
+    else if (r > 160 && g > 100 && b < 80) orange++;
+    else if (r < 60 && g < 60 && b < 60) black++;
+  }
+
+  const total = imageData.width * imageData.height;
+
+  if (white / total > 0.4) return "white";
+  if (orange / total > 0.15 && black / total > 0.15) return "calico";
+
+  return null;
+}
+
+// -------------------------------
+// 条件に応じたキーワード
+// -------------------------------
+function decideKeyword(shape, tail, color) {
+  // 首輪＋鈴
+  if (shape === "collar") return "動物翻訳機";
+
+  // 猫の形
+  if (shape === "cat") {
+    if (tail === "round" && color === "calico") return "西安";
+    if (tail === "long" && color === "white") return "北京";
+  }
+
+  return null;
+}
+</script>
